@@ -57,6 +57,8 @@ Each seat or table has a unique NFC tag. When a customer scans it:
 
 The system should support leaving a seat, changing seats, and automatic expiration or confirmation if a customer forgets to check out.
 
+**Still-here check:** About every 30 minutes, the app sends a notification with a quick "Still here" action, so the customer can confirm without opening the app or being distracted. Staff can also check the floor in person and correct seat data from the admin account at any time. See the [decision log](decisions.md) for open details.
+
 ### Live availability
 
 People outside the cafe can see a privacy-safe live map showing:
@@ -109,6 +111,10 @@ The cafe may eventually support one of several models:
 
 The app could verify membership status and show access permissions, but the final model should be decided after considering demand, operating costs, legal requirements, and the desired atmosphere.
 
+**Current direction (first version):** Hybrid access. The cafe is public during the day and members-only in the evening (about 7:30 pm to 1:00 am). Members enter by tapping their phone on the door. The door restricts entry only; exit is always free. A weekday-members-only model was considered and set aside for now.
+
+Every customer is expected to have an account. An "Enter as guest" option shows the guest only as an anonymous NPC avatar with no profile information. Social features are therefore most visible when most people in the cafe are members.
+
 ## Ordering and Loyalty
 
 Customers should eventually be able to:
@@ -124,6 +130,8 @@ Customers should eventually be able to:
 Employees should be able to see the customer's active seat or table so orders can be delivered directly to them.
 
 ## Employee and Admin Features
+
+Staff use a separate, work-focused **staff dashboard** (probably web-based) that shares one backend and database with the customer app, so employee and customer data stay in sync.
 
 Employees may have profiles with role/status labels such as:
 
@@ -205,10 +213,10 @@ Analytics should be aggregated where possible and communicated clearly to custom
 
 ## Important Open Questions
 
-- Is the cafe open to everyone, membership-based, or hybrid?
-- Does every visitor need an account, or only users who want app features?
+- Which door-entry system will be used for member hours?
+- How are walk-ins who do not use the app shown on the seat map?
 - Should customers be able to reserve specific seats?
-- How long does a seat remain occupied after the last NFC activity?
+- What is the grace period after a missed "Still here" check before a seat is released?
 - Can customers check in without ordering?
 - Should social discovery require mutual consent before profiles are visible?
 - What exactly does “join their music world” mean within Spotify's technical limits?

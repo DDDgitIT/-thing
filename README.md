@@ -1,4 +1,6 @@
-# Cafe App
+# ∑-thing (Cafe App)
+
+The cafe's working name is **∑-thing** (read "Something"). This repository is named `cafe-thing` because repository names cannot use the ∑ symbol.
 
 A future cafe ecosystem combining a real-world cafe with a playful digital world.
 
@@ -26,6 +28,12 @@ The project is not yet connected to a real cafe. The first goal is to define the
 - A playful digital layer that enhances the cafe
 - Build in small stages before a physical cafe exists
 
+## Direction so far
+
+- Public during the day, members-only in the evening (about 7:30 pm to 1:00 am), with a tap-to-enter door
+- One backend with two front-ends: a customer app and a staff dashboard
+- Seat presence confirmed by a periodic "Still here" notification, with staff able to correct the map
+
 ## Future development
 
-The technical stack, application architecture, and first prototype will be chosen after the core experience is better defined.
+The technical stack and first prototype will be chosen after the core experience is better defined.
