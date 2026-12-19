@@ -20,6 +20,10 @@ The project is not yet connected to a real cafe. The first goal is to define the
 - [Roadmap](docs/roadmap.md)
 - [Decision log](docs/decisions.md)
 
+## Prototype
+
+[`prototype/index.html`](prototype/index.html) is a clickable seating map built on a neighborhood boba shop's floor plan, with sample people only. Open the file in a browser. It has an outside view, an inside view and a staff view, a simulated clock with the members-only door rule, and the "Still here" seat check.
+
 ## Guiding principles
 
 - Atmosphere over maximum capacity

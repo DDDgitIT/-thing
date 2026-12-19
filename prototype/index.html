@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>∑-thing seating map</title>
+<meta name="claude:search" content="Interactive prototype of a cafe seating map drawn from a hand-sketched floor plan. Switch between an outside view with anonymous shadows, an inside view with characters and profiles, and a staff view with seat controls. Sample customers check in, get a periodic still-here prompt and can send nudges. Looks like a cozy Animal Crossing style floor plan with a status panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: tall floor plan on the left, controls and cards stacked on the right. Sage and teal UI around a warm wood floor. */
+:root{--bg:#eef3ef;--panel:#fbfdfb;--ink:#22302b;--muted:#5d6f68;--accent:#2a8579;--accent-ink:#fff;--line:#d2ddd6;--sil:#2b3532;
+--display:'Fredoka',ui-rounded,'Avenir Next Rounded',system-ui,sans-serif;--body:'Nunito',system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141b19;--panel:#1d2724;--ink:#e5eee9;--muted:#9fb2aa;--accent:#5cc2b3;--accent-ink:#0f1f1c;--line:#2e3c37;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141b19;--panel:#1d2724;--ink:#e5eee9;--muted:#9fb2aa;--accent:#5cc2b3;--accent-ink:#0f1f1c;--line:#2e3c37;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body)}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{max-width:1100px;margin:0 auto;padding:20px 16px 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+h1{font:600 30px/1.1 var(--display);margin:0;letter-spacing:.2px}
+h1 small{font:500 18px var(--display);color:var(--muted);margin-left:6px}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--line);color:var(--muted);margin-left:6px;vertical-align:middle}
+.seg{display:inline-flex;background:var(--line);border-radius:14px;padding:4px;gap:4px}
+.seg button{border:0;background:transparent;padding:8px 16px;border-radius:10px;cursor:pointer;font-weight:700;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.note{max-width:1100px;margin:0 auto;padding:4px 16px 12px;color:var(--muted);font-size:15px;min-height:46px}
+#hint{color:var(--accent);font-weight:700}
+</style>
+<header class="top">
+  <div>
+    <h1>∑-thing <small>seating map</small><span class="tag">sample people</span></h1>
+    <p class="sub">Prototype on a neighborhood boba shop's floor plan. Nobody here is real.</p>
+  </div>
+  <div class="seg" role="group" aria-label="View">
+    <button type="button" data-view="outside" aria-pressed="false">Outside</button>
+    <button type="button" data-view="inside" aria-pressed="true">Inside</button>
+    <button type="button" data-view="staff" aria-pressed="false">Staff</button>
+  </div>
+</header>
+<p class="note"><span id="viewNote"></span> <span id="hint"></span></p>
+
+<style>
+.grid{max-width:1100px;margin:0 auto;padding:0 16px 40px;display:grid;grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.mapcard{background:#f7f1e3;border:1px solid var(--line);border-radius:20px;padding:10px;position:sticky;top:8px}
+@media (max-width:820px){.mapcard{position:static}}
+#map{display:block;width:100%;height:auto;max-height:calc(100vh - 24px)}
+#map text{font-family:var(--display);fill:#6b5a45;pointer-events:none}
+#map .nm{font-size:13px;font-weight:600;fill:#32291f;paint-order:stroke;stroke:#fffdf6;stroke-width:3.5px;stroke-linejoin:round}
+#map .sb{font-size:10.5px;font-weight:500;fill:#6a5c49;paint-order:stroke;stroke:#fffdf6;stroke-width:3px;stroke-linejoin:round}
+#map .hintx{font-size:10px;font-weight:600;fill:#2a8579;opacity:0;paint-order:stroke;stroke:#fffdf6;stroke-width:3px}
+.seat{cursor:pointer}
+.seat .chair{fill:#cf9e6c;stroke:#a47445;stroke-width:2.5}
+.seat:hover .chair,.seat:focus-visible .chair{stroke:#2a8579;stroke-width:3.5}
+.seat:hover .hintx{opacity:1}
+.station{cursor:pointer}
+.pulse{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+</style>
+<main class="grid">
+<section class="mapcard" aria-label="Floor plan">
+<svg id="map" viewBox="0 0 650 1200" role="img" aria-label="Floor plan with five round tables along the right wall, a kitchen at the top left and the entrance at the bottom left">
+  <defs>
+    <pattern id="hatch" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="16" height="16" fill="#efe6d4"/><line x1="0" y1="0" x2="0" y2="16" stroke="#cfc1a3" stroke-width="4"/></pattern>
+  </defs>
+  <polygon points="25,20 630,20 586,1138 38,1140" fill="#f4e6c9" stroke="#8c6f4e" stroke-width="6" stroke-linejoin="round"/>
+  <g stroke="#8c6f4e" stroke-width="3" stroke-linejoin="round">
+    <rect x="25" y="20" width="325" height="185" fill="#dce9ee"/>
+    <rect x="500" y="20" width="130" height="120" fill="#e8e0d2"/>
+    <rect x="28" y="215" width="330" height="310" fill="url(#hatch)"/>
+    <rect x="38" y="525" width="75" height="290" rx="8" fill="#cfdad6"/>
+    <rect x="275" y="610" width="45" height="280" rx="6" fill="#c9976a"/>
+    <rect x="325" y="600" width="42" height="365" rx="6" fill="#c9976a"/>
+    <rect x="55" y="890" width="280" height="85" rx="10" fill="#c9976a"/>
+    <rect x="150" y="908" width="52" height="38" rx="5" fill="#e8edf0"/>
+    <rect x="40" y="1116" width="225" height="22" rx="6" fill="#a6cdb0"/>
+  </g>
+  <rect x="110" y="352" width="166" height="46" rx="14" fill="#fffaf0" opacity=".9"/>
+  <text x="187" y="123" font-size="26" text-anchor="middle">RESTROOM</text>
+  <text x="565" y="86" font-size="16" text-anchor="middle">STORAGE</text>
+  <text x="193" y="386" font-size="26" text-anchor="middle">KITCHEN</text>
+  <text transform="translate(84,670) rotate(-90)" font-size="19" text-anchor="middle">EQUIPMENT</text>
+  <text transform="translate(352,785) rotate(-90)" font-size="16" text-anchor="middle" style="fill:#4c3720">COUNTER</text>
+  <text x="195" y="878" font-size="15" text-anchor="middle">REGISTER</text>
+  <text x="152" y="1170" font-size="17" text-anchor="middle">ENTRANCE</text>
+  <g stroke="#a87b4e" stroke-width="4">
+    <circle cx="575" cy="255" r="38" fill="#ebcb9f"/><circle cx="567" cy="422" r="34" fill="#ebcb9f"/>
+    <circle cx="552" cy="580" r="40" fill="#ebcb9f"/><circle cx="552" cy="750" r="40" fill="#ebcb9f"/>
+    <circle cx="542" cy="928" r="40" fill="#ebcb9f"/>
+  </g>
+  <g fill="none" stroke="#8c6f4e" stroke-width="2.5" stroke-dasharray="5 5">
+    <circle cx="200" cy="640" r="22"/><circle cx="197" cy="740" r="22"/>
+  </g>
+  <g><circle cx="560" cy="1070" r="14" fill="#6fae78"/><circle cx="555" cy="1066" r="7" fill="#8cc794"/>
+     <circle cx="520" cy="1100" r="11" fill="#6fae78"/><circle cx="517" cy="1097" r="5" fill="#8cc794"/></g>
+  <g id="door"></g>
+  <g id="dyn"></g>
+</svg>
+</section>
+
+<aside id="side" aria-label="Controls and details">
+<style>
+#side{display:grid;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
+.card h2{font:600 18px var(--display);margin:0 0 8px;letter-spacing:.2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.clock{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between}
+#clk{font:600 32px/1 var(--display);font-variant-numeric:tabular-nums}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700;border:1px solid var(--line);background:var(--bg)}
+.pill.pub{background:#d9efde;border-color:#9fcfa9;color:#1f5a30}
+.pill.mem{background:#f8e5bd;border-color:#dcae55;color:#6e4707}
+.pill.off{background:#e6e6e6;border-color:#bbb;color:#444}
+.pill.on{background:#d3ecea;border-color:#89c7c0;color:#13574f}
+.pill.vis{background:#fff0cf;border-color:#e2b95d;color:#704a05}
+.pill.legend{background:#fde7a6;border-color:#d9a928;color:#5c3d00}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:6px 12px;cursor:pointer;font-weight:700;font-size:14px}
+.btn:hover:not(:disabled){border-color:var(--accent)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.warn{color:#b3261e}
+.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.stat{color:var(--muted);font-size:14px;margin-top:8px}
+.stat b{color:var(--ink)}
+</style>
+<div class="card" id="clockCard">
+  <div class="clock"><span id="clk">6:30 PM</span><span class="pill" id="doorPill">Open to all</span></div>
+  <div class="stat" id="occ"></div>
+  <div class="row" style="margin-top:10px">
+    <button class="btn" type="button" id="playBtn">Pause</button>
+    <button class="btn" type="button" data-speed="1" aria-pressed="false">1×</button>
+    <button class="btn" type="button" data-speed="3" aria-pressed="true">3×</button>
+    <button class="btn" type="button" data-speed="10" aria-pressed="false">10×</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn" type="button" id="skip30">Skip 30 min</button>
+    <button class="btn" type="button" id="skipMem">Skip to 7:30 PM</button>
+    <button class="btn" type="button" id="resetBtn">Reset</button>
+  </div>
+  <p class="stat" style="margin-bottom:0">1× is one cafe minute per second. Public until 7:30 PM, members only until 1:00 AM.</p>
+</div>
+
+<div class="card" id="selCard"></div>
+
+<div class="card" id="phoneCard">
+  <h2>Your phone</h2>
+  <style>
+  .form{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;align-items:center;font-size:14px}
+  .form label{color:var(--muted);font-weight:700}
+  .form select,.form input[type=text]{width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 8px}
+  .form .wide{grid-column:1/-1}
+  .chk{display:flex;gap:8px;align-items:center;font-size:14px}
+  .prev{font-size:13px;color:var(--muted);background:var(--bg);border-radius:10px;padding:8px 10px;margin:10px 0 0}
+  .notif{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;font-size:14px;background:var(--bg)}
+  .notif.alert{border-color:#e2b95d;background:#fff6dd;color:#4a3305}
+  .notif .row{margin-top:6px}
+  </style>
+  <div class="form">
+    <label for="acct">Account</label>
+    <select id="acct"><option value="member">Member</option><option value="guest">Entered as guest</option></select>
+    <label for="stat">Status</label>
+    <select id="stat"><option value="online">Online</option><option value="idle">Idle</option><option value="dnd">Do not disturb</option><option value="invisible">Invisible</option></select>
+    <label for="cemo">Custom</label>
+    <div class="row" style="flex-wrap:nowrap"><select id="cemo" aria-label="Status emoji" style="width:64px"><option>🧋</option><option>☕</option><option>📚</option><option>🎧</option><option>💻</option><option>🎮</option><option>😴</option><option>✨</option><option value="">none</option></select>
+    <input type="text" id="ctext" maxlength="40" placeholder="What are you up to?" aria-label="Custom status text"></div>
+    <label for="vis">Profile</label>
+    <select id="vis"><option value="private">Private (shadow)</option><option value="visible">Visible, not social</option><option value="open">Open to connect</option></select>
+    <label for="soc">Instagram</label>
+    <select id="soc"><option value="connect">Share when I accept a nudge</option><option value="public">Show on my profile</option><option value="none">Do not share</option></select>
+    <div class="chk wide"><input type="checkbox" id="mus"><label for="mus" style="color:var(--ink);font-weight:600">Show what I'm listening to</label></div>
+    <div class="chk wide"><input type="checkbox" id="ngs"><label for="ngs" style="color:var(--ink);font-weight:600">Let people nudge me</label></div>
+  </div>
+  <p class="prev" id="prev"></p>
+  <div id="phoneDyn"></div>
+</div>
+
+<div class="card">
+  <h2>What just happened</h2>
+  <style>#log{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:4px}#log time{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:8px}</style>
+  <ol id="log" aria-live="polite"></ol>
+</div>
+</aside>
+</main>
+
+<script>
+(function(){
+'use strict';
+/* ---------- layout, taken from the hand-drawn plan (sketch coordinates minus 770, 300) ---------- */
+const SEATS=[
+ {id:'S1',x:585,y:185,table:1},{id:'S2',x:505,y:265,table:1},{id:'S3',x:570,y:312,table:1},{id:'S4',x:565,y:350,table:1},
+ {id:'S5',x:495,y:420,table:2},{id:'S6',x:560,y:470,table:2},
+ {id:'S7',x:555,y:508,table:3},{id:'S8',x:475,y:580,table:3},{id:'S9',x:550,y:636,table:3},{id:'S10',x:550,y:676,table:3},
+ {id:'S11',x:480,y:750,table:4},{id:'S12',x:550,y:808,table:4},
+ {id:'S13',x:545,y:850,table:5},{id:'S14',x:470,y:940,table:5},{id:'S15',x:545,y:1010,table:5},
+ {id:'S16',x:375,y:1100,table:0,below:true},{id:'S17',x:450,y:1105,table:0,below:true}
+];
+const STATIONS=[{x:200,y:640},{x:197,y:740}];
+/* ---------- rules (all of these are still open decisions in docs/decisions.md) ---------- */
+const MEMBERS_FROM=19*60+30, CLOSE=25*60;      // 7:30 PM, 1:00 AM
+const CHECK=30, WINDOW=5, RELEASE=15;           // still-here every 30 min, shadow after 5, release after 15
+/* ---------- sample people ---------- */
+const COLORS={online:'#3ba55d',idle:'#f0b232',dnd:'#ed4245',invisible:'#80848e'};
+const STATUS={online:'Online',idle:'Idle',dnd:'Do not disturb',invisible:'Invisible'};
+const VISLAB={private:'Private',visible:'Visible, not social',open:'Open to connect'};
+const MEMBERS=[
+ {id:'mina',name:'Mina',color:'#ee9ab5',acc:'bow',status:'online',emo:'📚',text:'finals week',vis:'open',track:'Paper Lanterns · Okapi Club',showMusic:true,nudges:true,ig:'@mina.draws',socialMode:'public'},
+ {id:'theo',name:'Theo',color:'#6fa8dc',acc:'glasses',status:'idle',emo:'💻',text:'shipping one more fix',vis:'visible',showMusic:false,nudges:false},
+ {id:'priya',name:'Priya',color:'#b58fd6',acc:'ears',status:'dnd',emo:'🎧',text:'headphones on, say hi later',vis:'open',track:'Night Bus Home · Lowlight',showMusic:true,nudges:false,ig:'@priya.reads',socialMode:'connect'},
+ {id:'kenji',name:'Kenji',color:'#7cb98b',acc:'none',status:'online',vis:'private',showMusic:false,nudges:false},
+ {id:'sofia',name:'Sofia',color:'#f2b84b',acc:'leaf',status:'online',emo:'☕',text:'second cup',vis:'open',track:'Tidepool · Mira Vale',showMusic:false,nudges:true,ig:'@sofia.makes',socialMode:'connect'},
+ {id:'marcus',name:'Marcus',color:'#e9806e',acc:'beanie',status:'online',vis:'visible',showMusic:false,nudges:false},
+ {id:'ava',name:'Ava',color:'#8fcfc4',acc:'bow',status:'idle',emo:'😴',text:'low battery',vis:'open',track:'Warm Wires · Kite Season',showMusic:true,nudges:true,ig:'@ava.naps',socialMode:'public'},
+ {id:'leo',name:'Leo',color:'#d49a6a',acc:'glasses',status:'invisible',vis:'private',showMusic:false,nudges:false},
+ {id:'hana',name:'Hana',color:'#ee9ab5',acc:'ears',status:'online',emo:'🧋',text:'here since day one',vis:'open',track:'Soft Static · Nine Moths',showMusic:true,nudges:true,ig:'@hana.sips',og:true,socialMode:'connect'},
+ {id:'omar',name:'Omar',color:'#6fa8dc',acc:'beanie',status:'dnd',emo:'📚',text:'thesis time',vis:'visible',showMusic:false,nudges:false},
+ {id:'nora',name:'Nora',color:'#f2b84b',acc:'leaf',status:'online',emo:'✨',text:'new in town',vis:'open',track:'Slow Orbit · Pine & Pine',showMusic:true,nudges:true,ig:'@nora.wanders',socialMode:'public'},
+ {id:'caleb',name:'Caleb',color:'#b58fd6',acc:'none',status:'idle',vis:'visible',showMusic:false,nudges:false}
+];
+/* Staff roster. Shifts rotate so two people are on the stations at a time; people with no shift only drop by as customers.
+   Profile settings here are placeholders, not real preferences. */
+const EMPLOYEES=[
+ {id:'kayla',name:'Kayla',color:'#ee9ab5',acc:'bow',status:'online',vis:'open',nudges:true,showMusic:false,shift:[17*60,21*60],visits:true},
+ {id:'vy',name:'Vy',color:'#8fcfc4',acc:'ears',status:'online',vis:'open',nudges:true,showMusic:false,shift:[17*60,19*60],visits:true},
+ {id:'angelina',name:'Angelina',color:'#f2b84b',acc:'leaf',status:'online',vis:'visible',nudges:false,showMusic:false,shift:[19*60,23*60],visits:true},
+ {id:'hailey',name:'Hailey',color:'#b58fd6',acc:'glasses',status:'online',vis:'open',nudges:true,showMusic:false,shift:[21*60,CLOSE],visits:false},
+ {id:'randy',name:'Randy',color:'#6fa8dc',acc:'beanie',status:'online',vis:'visible',nudges:false,showMusic:false,shift:[23*60,CLOSE],visits:false},
+ {id:'peter',name:'Peter',color:'#e9806e',acc:'none',status:'idle',vis:'open',nudges:true,showMusic:false,shift:null},
+ {id:'huy',name:'Huy',color:'#7cb98b',acc:'ears',status:'online',vis:'visible',nudges:false,showMusic:false,shift:null},
+ {id:'lania',name:'Lania',color:'#d49a6a',acc:'bow',status:'dnd',vis:'private',nudges:false,showMusic:false,shift:null}
+];
+/* The person you play is Dong, a former employee who still visits: tagged "Visiting legend". */
+const YOU_DEFAULT={kind:'member',legend:true,name:'Dong',color:'#2a8579',acc:'ears',status:'online',emo:'🧋',text:'trying the taro milk tea',vis:'open',track:'Soft Static · Nine Moths',showMusic:true,nudges:true,ig:'@your.handle',socialMode:'connect'};
+
+/* ---------- state ---------- */
+let t,running=true,speed=3,view='inside',sel=null,people,you,logs,notifs,guestN,blocked=new Set(),nudgedAt={},connected=new Set(),hold=false,FORCE=false,hintTimer;
+const $=s=>document.querySelector(s);
+const rand=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const fmt=m=>{m=Math.floor(m)%1440;const h=Math.floor(m/60),mm=m%60;return (((h+11)%12)+1)+':'+String(mm).padStart(2,'0')+' '+(h>=12?'PM':'AM')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const runtime=()=>({seat:null,station:null,present:false,state:'ok',lastOk:0,leaveAt:Infinity,forgets:false,gone:false,respondAt:null,retapAt:null,enteredAt:0});
+
+function build(settings){
+  people=[];guestN=0;logs=[];notifs=[];blocked=new Set();nudgedAt={};connected=new Set();sel=null;
+  MEMBERS.forEach(d=>people.push(Object.assign({kind:'member'},d,runtime())));
+  EMPLOYEES.forEach(d=>people.push(Object.assign({kind:'employee'},d,runtime())));
+  you=Object.assign({id:'you'},YOU_DEFAULT,settings||{},runtime());
+  people.push(you);
+}
+function log(text){logs.unshift({t,text});if(logs.length>40)logs.pop()}
+function hint(text){const el=$('#hint');el.textContent=text;clearTimeout(hintTimer);hintTimer=setTimeout(()=>{el.textContent=''},6000)}
+const occupant=id=>people.find(p=>p.seat===id);
+const stationOcc=i=>people.find(p=>p.station===i);
+const freeSeats=()=>SEATS.filter(s=>!occupant(s.id));
+const takenCount=()=>SEATS.length-freeSeats().length;
+const seatOf=id=>SEATS.find(s=>s.id===id);
+
+/* ---------- simulation ---------- */
+function seatPerson(p,seatId){p.seat=seatId;p.station=null;p.present=true;p.lastOk=t;p.state='ok';p.respondAt=null;p.gone=false;p.retapAt=null;p.enteredAt=t}
+function removeTemp(p){if(p.id!=='you'&&(p.kind==='guest'||p.kind==='walkin')){const i=people.indexOf(p);if(i>=0)people.splice(i,1)}}
+function depart(p){p.seat=null;p.station=null;p.present=false;p.state='ok';p.gone=false;removeTemp(p)}
+function confirmP(p){p.state='ok';p.lastOk=t;p.respondAt=null;if(p.id==='you')dropNotif('still')}
+function release(p){
+  const sid=p.seat;p.seat=null;
+  if(p.gone){p.present=false;p.gone=false;log(sid+' released automatically. Nobody answered the check.');removeTemp(p)}
+  else if(p.id==='you'){log('Your seat '+sid+' was released: no answer to the still-here check.');dropNotif('still');addNotif({kind:'info',text:'We released '+sid+' because we did not hear back. Tap the tag again to sit down.'})}
+  else{log(sid+' released automatically (no answer). They are still around and will tap the tag again.');p.retapAt=t+rand(1,3);p.lastSeat=sid}
+}
+function arrive(){
+  const free=freeSeats();if(!free.length||takenCount()>=14)return;
+  const publicHours=t<MEMBERS_FROM;
+  const pool=people.filter(p=>(p.kind==='member'||(p.kind==='employee'&&!p.shift))&&!p.present&&p.id!=='you');
+  let p;
+  if(publicHours&&(Math.random()<0.35||!pool.length)){
+    guestN++;p=Object.assign({id:'g'+guestN,kind:'guest',name:'Guest',color:'#d6d0c2',acc:'none',status:'online',vis:'private',showMusic:false,nudges:false},runtime());people.push(p);
+  }else if(pool.length){p=pick(pool)}else return;
+  seatPerson(p,pick(free).id);
+  p.leaveAt=t+rand(45,150);p.forgets=Math.random()<0.15;
+}
+function staffTick(){
+  for(const e of people.filter(p=>p.kind==='employee'&&p.shift)){
+    const on=t>=e.shift[0]&&t<e.shift[1];
+    if(on&&e.station==null){
+      const free=[0,1].find(i=>!stationOcc(i));
+      if(free!=null){e.seat=null;e.station=free;e.present=true;e.state='ok';log(e.name+' clocked in at station '+(free+1)+'.')}
+    }else if(!on&&e.station!=null){
+      e.station=null;e.present=false;log(e.name+' clocked out.');
+      const fs=freeSeats();
+      if(e.visits&&fs.length){seatPerson(e,pick(fs).id);e.leaveAt=t+rand(60,120);e.forgets=false;log(e.name+' sat down as a customer. Their tag now reads "Not working · just visiting".')}
+    }
+  }
+}
+function step(dt){
+  t+=dt;
+  if(t-dt<MEMBERS_FROM&&t>=MEMBERS_FROM)log('The door is members only now. Guests finish up and head out.');
+  if(t>=CLOSE){t=CLOSE;running=false;people.slice().forEach(p=>{if(p.present)depart(p)});log('Closed for the night. Press Reset to run it again.');return}
+  staffTick();
+  const rate=t<MEMBERS_FROM?0.10:0.08;
+  if(Math.random()<rate*dt)arrive();
+  if(Math.random()<0.012*dt&&takenCount()<16){const p=people.filter(q=>q.seat&&q.id!=='you'&&!q.gone&&q.kind!=='walkin');if(p.length){const q=pick(p),fs=freeSeats();if(fs.length){q.seat=pick(fs).id}}}
+  for(const p of people.slice()){
+    if(p.kind==='guest'&&t>=MEMBERS_FROM&&p.leaveAt>MEMBERS_FROM+12&&p.present){p.leaveAt=MEMBERS_FROM+rand(2,12);p.ejected=true}
+    if(p.retapAt&&t>=p.retapAt){const fs=freeSeats();if(fs.length){const own=fs.find(s=>s.id===p.lastSeat)||pick(fs);seatPerson(p,own.id)}p.retapAt=null}
+    if(!p.present||p.station!=null||p.kind==='walkin')continue;
+    if(p.seat&&!p.gone&&t>=p.leaveAt){
+      if(p.id==='you'){const sid=p.seat;depart(p);log('You were asked to head out: members only after 7:30 PM.');addNotif({kind:'info',text:'The cafe is members only now, so guests head out. Seat '+sid+' is free again.'});continue}
+      if(p.forgets){p.gone=true}else{depart(p);continue}
+    }
+    if(!p.seat)continue;
+    if(p.state==='ok'&&t-p.lastOk>=CHECK){
+      p.state='pending';p.pendAt=t;
+      if(p.id==='you'){addNotif({kind:'still',text:'Still at '+p.seat+'?'});log('You got a still-here check for '+p.seat+'.')}
+      else p.respondAt=(p.gone||Math.random()<0.08)?null:t+rand(0.5,4.5);
+    }else if(p.state==='pending'){
+      if(p.respondAt!=null&&t>=p.respondAt)confirmP(p);
+      else if(t-p.pendAt>=WINDOW)p.state='unconfirmed';
+    }else if(p.state==='unconfirmed'){
+      if(p.respondAt!=null&&t>=p.respondAt)confirmP(p);
+      else if(t-p.pendAt>=RELEASE)release(p);
+    }
+  }
+  if(you.seat&&you.vis==='open'&&you.nudges&&you.kind==='member'&&!notifs.some(n=>n.kind==='nudge')&&Math.random()<0.02*dt){
+    const c=people.filter(q=>q.seat&&q.id!=='you'&&q.vis==='open'&&q.nudges&&q.kind!=='guest'&&!q.gone&&!blocked.has(q.id)&&!(nudgedAt[q.id]>t-60));
+    if(c.length){const q=pick(c);nudgedAt[q.id]=t;addNotif({kind:'nudge',from:q.id,text:q.name+' wants to get to know you.'})}
+  }
+  notifs=notifs.filter(n=>n.kind!=='info'||t-n.t<25);
+}
+function advance(total){let r=total;while(r>0&&t<CLOSE){const s=Math.min(1,r);step(s);r-=s}}
+let notifId=0;
+function addNotif(n){n.id=++notifId;n.t=t;notifs.unshift(n);if(notifs.length>5)notifs.pop()}
+function dropNotif(kind){notifs=notifs.filter(n=>n.kind!==kind)}
+
+function init(settings,d){
+  build(settings);t=17*60+50;
+  advance(40);                       // warm up so the cafe is already lived in
+  logs=[];notifs=[];running=true;
+  log('Welcome. It is '+fmt(t)+' and the door is open to everyone.');
+}
+
+/* ---------- drawing ---------- */
+function lookOf(p){
+  if(view==='outside')return 'sil';
+  if(p.kind==='guest'||p.kind==='walkin'||(p.id==='you'&&you.kind==='guest'))return 'npc';
+  if(view==='staff'||p.id==='you')return 'full';
+  if(p.station!=null)return 'full';
+  return p.vis==='private'?'sil':'full';
+}
+function accessory(a,front){
+  if(front!==(a!=='ears'))return '';
+  switch(a){
+    case 'ears':return '<path d="M-12 -5 L-10 -18 L-2 -11Z M12 -5 L10 -18 L2 -11Z" fill="currentColor"/>';
+    case 'bow':return '<path d="M5 -12 L15 -17 L15 -7Z M5 -12 L-5 -17 L-5 -7Z" fill="#fff6f8" stroke="#d96b8d" stroke-width="1.2" transform="translate(-1,-1)"/><circle cx="4" cy="-13" r="2.2" fill="#d96b8d"/>';
+    case 'beanie':return '<path d="M-13 -4 A13 13 0 0 1 13 -4Z" fill="#3f5f8f"/><circle cx="0" cy="-17" r="3" fill="#f2f2f2"/>';
+    case 'glasses':return '<g fill="none" stroke="#2b2b2b" stroke-width="1.4"><circle cx="-5" cy="-1" r="3.8"/><circle cx="5" cy="-1" r="3.8"/><path d="M-1.2 -1H1.2"/></g>';
+    case 'leaf':return '<path d="M0 -12 Q5 -23 13 -16 Q6 -11 0 -12Z" fill="#5fae6a"/>';
+    default:return '';
+  }
+}
+function charSVG(p,lk,x,y,lab){
+  const st=(view==='staff'||(p.id==='you'&&view!=='outside'))?p.state:'ok';
+  let op=st==='unconfirmed'?.5:1,s='';
+  if(st==='pending')s+='<circle r="20" fill="none" stroke="#e8a317" stroke-width="3" class="pulse"/>';
+  if(st==='unconfirmed')s+='<circle r="20" fill="none" stroke="#d64541" stroke-width="3" stroke-dasharray="4 4"/>';
+  if(lk==='sil')s+='<circle r="14" fill="var(--sil)" opacity=".55"/>';
+  else{
+    const col=lk==='npc'?'#d6d0c2':p.color;
+    const acc=lk==='npc'?'none':p.acc;
+    s+='<g style="color:'+col+'">'+accessory(acc,false)+'<circle r="14" fill="'+col+'" stroke="rgba(0,0,0,.25)" stroke-width="1.4"/></g>';
+    s+='<circle cx="-4.6" cy="-1" r="1.9" fill="#2b2b2b"/><circle cx="4.6" cy="-1" r="1.9" fill="#2b2b2b"/><path d="M-3 4 Q0 7 3 4" fill="none" stroke="#2b2b2b" stroke-width="1.3" stroke-linecap="round"/>';
+    s+='<circle cx="-8.5" cy="3.5" r="2.3" fill="#ff8f8f" opacity=".55"/><circle cx="8.5" cy="3.5" r="2.3" fill="#ff8f8f" opacity=".55"/>';
+    s+=accessory(acc,true);
+    if(lk==='full')s+='<circle cx="10.5" cy="10.5" r="5.2" fill="'+(COLORS[p.status]||COLORS.online)+'" stroke="#fffdf6" stroke-width="1.8"/>';
+  }
+  let label='';
+  if(lk!=='sil'&&view!=='outside'){
+    const name=lk==='npc'?(p.id==='you'?'You (guest)':p.kind==='walkin'?'Walk-in':'Guest'):p.name;
+    let sub='';
+    if(lk==='full'&&p.kind==='employee')sub=p.station!=null?'on shift':'just visiting';
+    if(lk==='full'&&p.legend)sub='visiting legend';
+    const below=lab==='b';
+    label='<text class="nm" x="'+(below?0:-19)+'" y="'+(below?28:(sub?1:4))+'" text-anchor="'+(below?'middle':'end')+'">'+esc(name)+'</text>';
+    if(sub)label+='<text class="sb" x="'+(below?0:-19)+'" y="'+(below?39:13)+'" text-anchor="'+(below?'middle':'end')+'">'+sub+'</text>';
+  }
+  return '<g transform="translate('+x+','+y+') scale(1.2)" opacity="'+op+'">'+s+label+'</g>';
+}
+function doorHTML(){
+  const mem=t>=MEMBERS_FROM,closed=t>=CLOSE;
+  const f=closed?'#e3e3e3':mem?'#f8e5bd':'#d9efde',b=closed?'#aaa':mem?'#d19a2b':'#5da36f',c=closed?'#555':mem?'#6e4707':'#1f5a30';
+  const txt=closed?'CLOSED':mem?'MEMBERS TAP IN':'OPEN TO ALL';
+  const lock=mem&&!closed?'<g transform="translate(76,1086)" fill="none" stroke="'+c+'" stroke-width="2"><rect x="-6" y="-2" width="12" height="9" rx="2" fill="'+c+'"/><path d="M-3.5 -2V-5a3.5 3.5 0 0 1 7 0V-2"/></g>':'';
+  return '<rect x="58" y="1070" width="196" height="32" rx="16" fill="'+f+'" stroke="'+b+'" stroke-width="2.5"/>'+lock+'<text x="'+(mem&&!closed?168:156)+'" y="1092" text-anchor="middle" font-size="15" style="fill:'+c+'">'+txt+'</text>';
+}
+function mapHTML(){
+  let h='';
+  for(const s of SEATS){
+    const p=occupant(s.id),lk=p?lookOf(p):null;
+    const sl=sel&&sel.type==='seat'&&sel.id===s.id;
+    const lbl=p?(p.id==='you'?'your seat':lk==='sil'?'occupied':'occupied by '+(lk==='npc'?'a guest':p.name)):'free';
+    h+='<g class="seat" data-seat="'+s.id+'" tabindex="0" role="button" aria-label="Seat '+s.id+', '+lbl+'" transform="translate('+s.x+','+s.y+')">';
+    h+='<circle r="22" fill="transparent"/><rect class="chair" x="-14" y="-13" width="28" height="26" rx="8"/>';
+    if(sl)h+='<circle r="22" fill="none" stroke="#2a8579" stroke-width="3.5"/>';
+    if(!p&&view==='inside')h+='<text class="hintx" y="-20" text-anchor="middle">tap tag</text>';
+    h+='</g>';
+    if(p)h+='<g style="pointer-events:none">'+charSVG(p,lk,s.x,s.y,s.below?'b':'')+'</g>';
+    if(view==='staff')h+='<text x="'+(s.x+(s.below?0:16))+'" y="'+(s.y+(s.below?-18:-12))+'" font-size="9" text-anchor="'+(s.below?'middle':'start')+'" style="fill:#9a8566;font-weight:600">'+s.id+'</text>';
+  }
+  STATIONS.forEach((st,i)=>{
+    const p=stationOcc(i),sl=sel&&sel.type==='station'&&sel.id===i;
+    h+='<g class="station" data-station="'+i+'" tabindex="0" role="button" aria-label="Staff station '+(i+1)+'" transform="translate('+st.x+','+st.y+')"><circle r="26" fill="transparent"/>'+(sl?'<circle r="26" fill="none" stroke="#2a8579" stroke-width="3.5"/>':'')+'</g>';
+    if(p)h+='<g style="pointer-events:none">'+charSVG(p,lookOf(p),st.x,st.y,'b')+'</g>';
+  });
+  return h;
+}
+
+/* ---------- panels ---------- */
+function setHTML(el,html){if(hold&&!FORCE)return;if(el._h===html)return;el._h=html;el.innerHTML=html}
+function tagsOf(p){
+  if(p.kind==='guest')return [['Guest','']];
+  if(p.kind==='walkin')return [['Walk-in, marked by staff','']];
+  if(p.legend)return [['Employee · Visiting legend','legend']];
+  if(p.kind==='employee')return p.station!=null?[['Employee · On shift','on']]:[['Employee · Not working · just visiting','vis']];
+  return [[p.og?'OG customer':'Member','']];
+}
+function miniChar(p,lk){return '<svg viewBox="-20 -24 40 44" width="44" height="48" aria-hidden="true">'+charSVG(Object.assign({},p,{state:'ok'}),lk,0,0,'x').replace(/<text[^>]*>.*?<\/text>/g,'')+'</svg>'}
+function dot(st){return '<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:'+COLORS[st]+';margin-right:6px"></span>'}
+function personCard(p,lk,seatId){
+  const you_=p.id==='you';
+  const name=lk==='npc'?(you_?'You (guest)':p.kind==='walkin'?'Walk-in':'Guest'):(you_?p.name+' (you)':p.name);
+  let h='<div class="row" style="flex-wrap:nowrap;align-items:center;gap:12px">'+miniChar(p,lk)+'<div style="min-width:0"><h2 style="margin:0">'+esc(name)+(seatId?' <span style="color:var(--muted);font:600 14px var(--body)">at '+seatId+'</span>':'')+'</h2><div class="row" style="margin-top:4px">'+tagsOf(p).map(g=>'<span class="pill '+g[1]+'">'+g[0]+'</span>').join('')+'</div></div></div>';
+  h+='<div style="margin-top:10px;font-size:14px;display:grid;gap:4px">';
+  if(lk==='npc'){
+    h+='<div style="color:var(--muted)">'+(p.kind==='walkin'?'Staff marked this seat for someone who is not using the app. It stays until staff clear it.':'Guests show as a plain avatar. No profile, status, music or nudges.')+'</div>';
+  }else{
+    h+='<div>'+dot(p.status)+STATUS[p.status]+(p.text||p.emo?' · '+esc(((p.emo||'')+' '+(p.text||'')).trim()):'')+'</div>';
+    if((p.vis==='open'||you_)&&p.showMusic&&p.track&&view!=='staff')h+='<div>♪ '+esc(p.track)+'</div>';
+    const sm=p.socialMode||'none';
+    if(view==='inside'&&p.ig&&sm!=='none'&&(you_||sm==='public'||connected.has(p.id)))h+='<div>Instagram '+esc(p.ig)+'</div>';
+    else if(view==='inside'&&!you_&&p.ig&&sm==='connect'&&p.vis==='open'&&p.nudges)h+='<div style="color:var(--muted)">Shares their Instagram once you connect.</div>';
+    if(view==='staff')h+='<div style="color:var(--muted)">Profile setting: '+VISLAB[p.vis||'private']+'. Staff do not see music or socials.</div>';
+    if(view==='inside'&&!you_&&p.vis==='visible')h+='<div style="color:var(--muted)">Visible but not social. No nudges.</div>';
+    if(view==='inside'&&!you_&&p.vis==='open'&&!p.nudges)h+='<div style="color:var(--muted)">Open to connect, but not taking nudges right now.</div>';
+  }
+  if(view==='staff'&&seatId&&p.kind!=='walkin'){
+    const stl=p.state==='ok'?'Confirmed':p.state==='pending'?'Asked "Still here?"':'No answer yet';
+    h+='<div style="margin-top:4px">Checked in '+fmt(p.enteredAt)+' · last confirmed '+fmt(p.lastOk)+' · <b>'+stl+'</b></div>';
+    if(p.gone)h+='<div style="color:var(--muted)">Prototype peek: nobody is physically here. The app cannot tell, so staff check the floor.</div>';
+  }
+  h+='</div>';
+  return h;
+}
+function actions(p,lk,seatId){
+  let b='';
+  if(view==='inside'&&p&&p.id!=='you'&&lk==='full'&&p.kind!=='walkin'){
+    const can=you.seat&&you.kind==='member'&&you.vis==='open'&&p.vis==='open'&&p.nudges;
+    const sent=nudgedAt['to:'+p.id]>t-60;
+    let why='';
+    if(!you.seat)why='Sit down first to nudge people.';
+    else if(you.kind!=='member')why='Guests cannot send nudges.';
+    else if(you.vis!=='open')why='Set your profile to "Open to connect" to nudge others.';
+    else if(p.vis!=='open'||!p.nudges)why='They are not taking nudges.';
+    b+='<button class="btn main" type="button" data-act="nudge" data-id="'+p.id+'" '+(!can||sent?'disabled':'')+'>'+(sent?'Nudge sent':'Send a gentle nudge')+'</button>';
+    if(why&&!sent)b+='<span class="stat" style="margin:0">'+why+'</span>';
+  }
+  if(view==='inside'&&p&&p.id==='you')b+='<button class="btn" type="button" data-act="leave">Leave seat</button>';
+  if(view==='staff'&&p&&seatId){
+    b+='<button class="btn" type="button" data-act="staffconfirm" data-seat="'+seatId+'"'+(p.state==='ok'||p.kind==='walkin'?' disabled':'')+'>Confirm by eye</button>';
+    b+='<button class="btn warn" type="button" data-act="staffclear" data-seat="'+seatId+'">Clear seat</button>';
+  }
+  return b?'<div class="row" style="margin-top:12px">'+b+'</div>':'';
+}
+const VIEWNOTE={
+  outside:'Outside: what anyone sees from the sidewalk or at home. Shadows and a seat count, never who is inside.',
+  inside:'Inside: what a customer sitting in the cafe sees. People who chose to be visible show as characters, everyone else stays a shadow.',
+  staff:'Staff: names, roles, seat checks and the controls to fix the map from the floor.'
+};
+function selHTML(){
+  const free=freeSeats().length,total=SEATS.length;
+  if(!sel){
+    const intro={outside:'Tap any seat to see what the public sees: just free or taken.',inside:'Tap an empty seat to tap its NFC tag as You. Tap a character to see their card.',staff:'Tap a seat to see its details, confirm it by eye or clear it. Tap an empty seat to mark a walk-in.'}[view];
+    return '<h2>Details</h2><p class="stat" style="margin:0">'+intro+'</p>';
+  }
+  if(sel.type==='station'){
+    const p=stationOcc(sel.id);
+    if(!p)return '<h2>Station '+(sel.id+1)+'</h2><p class="stat" style="margin:0">Nobody is working this station right now.</p>';
+    const lk=lookOf(p);
+    if(lk==='sil')return '<h2>Station '+(sel.id+1)+'</h2><p class="stat" style="margin:0">Someone is working. The public map does not say who.</p>';
+    return personCard(p,lk,null)+actions(p,lk,null);
+  }
+  const s=seatOf(sel.id),p=occupant(sel.id);
+  if(!p){
+    let b='';
+    if(view==='inside')b='<button class="btn main" type="button" data-act="checkin" data-seat="'+s.id+'">Tap the NFC tag (check in as You)</button>';
+    if(view==='staff')b='<button class="btn" type="button" data-act="walkin" data-seat="'+s.id+'">Mark walk-in here</button>';
+    return '<h2>Seat '+s.id+(s.table?' · table '+s.table:' · by the door')+'</h2><div class="row"><span class="pill pub">Free</span></div>'+(b?'<div class="row" style="margin-top:12px">'+b+'</div>':'');
+  }
+  const lk=lookOf(p);
+  if(view==='outside')return '<h2>Seat '+s.id+'</h2><div class="row"><span class="pill off">Taken</span></div><p class="stat">Outside you only see that a seat is taken, nothing about who.</p>';
+  if(lk==='sil')return '<h2>Seat '+s.id+'</h2><div class="row"><span class="pill off">Private</span></div><p class="stat">This person chose to stay a shadow. You can see the seat is taken, nothing else.</p>';
+  return personCard(p,lk,s.id)+actions(p,lk,s.id);
+}
+function phoneDynHTML(){
+  let h='';
+  if(you.seat){
+    const next=Math.max(0,Math.ceil(CHECK-(t-you.lastOk)));
+    h+='<p class="stat" style="margin-top:12px">Sitting at <b>'+you.seat+'</b>. '+(you.state==='ok'?'Next still-here check in about '+next+' min.':'Waiting for your answer.')+'</p>';
+  }else h+='<p class="stat" style="margin-top:12px">Not sitting down. Switch to Inside and tap an empty seat.</p>';
+  for(const n of notifs){
+    if(n.kind==='still'){
+      const late=you.state==='unconfirmed';
+      h+='<div class="notif alert"><b>∑-thing</b> · '+esc(n.text)+(late?' Your seat now shows as a shadow to staff.':'')+'<div class="row"><button class="btn main" type="button" data-act="stillhere">Still here</button></div></div>';
+    }else if(n.kind==='nudge'){
+      h+='<div class="notif"><b>∑-thing</b> · '+esc(n.text)+'<div class="row"><button class="btn main" type="button" data-act="accept" data-nid="'+n.id+'">Accept</button><button class="btn" type="button" data-act="ignore" data-nid="'+n.id+'">Ignore</button><button class="btn warn" type="button" data-act="block" data-nid="'+n.id+'">Block</button></div></div>';
+    }else h+='<div class="notif">'+esc(n.text)+'</div>';
+  }
+  return h;
+}
+function prevText(){
+  if(you.kind==='guest')return 'Others see: a plain guest avatar. No profile, status, music or nudges.';
+  if(you.vis==='private')return 'Others see: a shadow, the same as people outside get. No name, status, music or nudges.';
+  const st=STATUS[you.status]+(you.text||you.emo?' · '+((you.emo||'')+' '+(you.text||'')).trim():'');
+  const ig=you.socialMode==='public'?'Your Instagram shows on your profile.':you.socialMode==='connect'?'Your Instagram is shared only when you accept a nudge.':'Your Instagram is not shared.';
+  if(you.vis==='visible')return 'Others see: your character, name and status ('+st+'). No music, no nudges. '+(you.socialMode==='public'?ig:'Your Instagram is not shown.');
+  return 'Others see: your character, name, status ('+st+')'+(you.showMusic?' and your music':'')+'. '+ig+' '+(you.nudges?'They can nudge you.':'They cannot nudge you.');
+}
+function updateClock(){
+  $('#clk').textContent=fmt(t);
+  const mem=t>=MEMBERS_FROM,closed=t>=CLOSE,pill=$('#doorPill');
+  pill.className='pill '+(closed?'off':mem?'mem':'pub');
+  pill.textContent=closed?'Closed':mem?'Members only until 1:00 AM':'Open to all until 7:30 PM';
+  const n=takenCount(),tot=SEATS.length,r=n/tot;
+  $('#occ').innerHTML='<b>'+(tot-n)+' of '+tot+'</b> seats free · '+(r<.35?'Quiet':r<.65?'Cozy':r<.9?'Lively':'Packed');
+  $('#playBtn').textContent=running?'Pause':'Play';
+  $('#playBtn').disabled=t>=CLOSE;
+  document.querySelectorAll('[data-speed]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.speed===speed)));
+  $('#skipMem').disabled=t>=MEMBERS_FROM;$('#skip30').disabled=t>=CLOSE;
+}
+function renderAll(force){
+  FORCE=!!force;
+  updateClock();
+  setHTML($('#dyn'),mapHTML());
+  $('#door').innerHTML=doorHTML();
+  setHTML($('#selCard'),selHTML());
+  setHTML($('#phoneDyn'),phoneDynHTML());
+  $('#prev').textContent=prevText();
+  $('#log').innerHTML=logs.slice(0,9).map(l=>'<li><time>'+fmt(l.t)+'</time>'+esc(l.text)+'</li>').join('');
+  $('#viewNote').textContent=VIEWNOTE[view];
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
+  FORCE=false;
+}
+
+/* ---------- actions ---------- */
+function checkin(seatId){
+  if(you.kind==='guest'&&t>=MEMBERS_FROM){hint('The door is members only now, so a guest cannot sit down.');return}
+  if(occupant(seatId)){hint('Someone is already there.');return}
+  const moving=!!you.seat;
+  seatPerson(you,seatId);you.leaveAt=you.kind==='guest'&&t>=MEMBERS_FROM?t+8:Infinity;
+  dropNotif('still');
+  log(moving?'You moved to '+seatId+'.':'You tapped the tag at '+seatId+' and checked in.');
+}
+function doAct(el){
+  const a=el.dataset.act;
+  if(a==='checkin')checkin(el.dataset.seat);
+  else if(a==='leave'&&you.seat){log('You left '+you.seat+'.');depart(you);you.present=false;dropNotif('still')}
+  else if(a==='stillhere'&&you.seat){confirmP(you);log('You tapped "Still here" for '+you.seat+'.')}
+  else if(a==='nudge'){
+    const p=people.find(q=>q.id===el.dataset.id);if(!p)return;nudgedAt['to:'+p.id]=t;
+    log('You sent '+p.name+' a nudge.');hint('Nudge sent. They only see it if they choose to, and an ignored nudge stays silent.');
+    const wait=rand(2,6),r=Math.random();
+    pending.push({at:t+wait,fn:()=>{if(r<.5){connected.add(p.id);log(p.name+' accepted your nudge.'+(p.ig&&p.socialMode&&p.socialMode!=='none'?' They shared their Instagram with you.':''))}}});
+  }
+  else if(a==='accept'||a==='ignore'||a==='block'){
+    const n=notifs.find(x=>x.id===+el.dataset.nid);if(!n)return;
+    const p=people.find(q=>q.id===n.from);
+    if(a==='accept'){connected.add(n.from);log('You accepted '+p.name+'\'s nudge.'+(you.socialMode==='none'?' You did not share your Instagram.':' Your Instagram is now shared with them.')+(p.ig&&p.socialMode&&p.socialMode!=='none'?' They shared theirs too.':''))}
+    if(a==='ignore')log('You ignored a nudge. They are not told.');
+    if(a==='block'){blocked.add(n.from);log('You blocked '+p.name+'. No more nudges from them.')}
+    notifs=notifs.filter(x=>x!==n);
+  }
+  else if(a==='staffconfirm'){const p=occupant(el.dataset.seat);if(p){confirmP(p);log('Staff confirmed '+el.dataset.seat+' by eye.')}}
+  else if(a==='staffclear'){
+    const sid=el.dataset.seat,p=occupant(sid);if(!p)return;
+    log('Staff cleared '+sid+'.');
+    if(p.kind==='walkin'||p.gone){depart(p)}
+    else if(p.id==='you'){p.seat=null;addNotif({kind:'info',text:'Staff cleared '+sid+'. Tap the tag again if you are still here.'})}
+    else{p.seat=null;p.retapAt=t+rand(1,3);p.lastSeat=sid}
+  }
+  else if(a==='walkin'){
+    const sid=el.dataset.seat;if(occupant(sid))return;guestN++;
+    const p=Object.assign({id:'w'+guestN,kind:'walkin',name:'Walk-in',color:'#d6d0c2',acc:'none',status:'online',vis:'private',showMusic:false,nudges:false},runtime());
+    people.push(p);seatPerson(p,sid);log('Staff marked '+sid+' as a walk-in.');
+  }
+}
+const pending=[];
+function readYou(){
+  you.kind=$('#acct').value;you.status=$('#stat').value;you.emo=$('#cemo').value;you.text=$('#ctext').value.trim();
+  you.vis=$('#vis').value;you.socialMode=$('#soc').value;you.showMusic=$('#mus').checked;you.nudges=$('#ngs').checked;
+  const g=you.kind==='guest';['#stat','#cemo','#ctext','#vis','#soc','#mus','#ngs'].forEach(s=>$(s).disabled=g);
+}
+function writeYou(){
+  $('#acct').value=you.kind;$('#stat').value=you.status;$('#cemo').value=you.emo||'';$('#ctext').value=you.text||'';
+  $('#vis').value=you.vis;$('#soc').value=you.socialMode||'connect';$('#mus').checked=!!you.showMusic;$('#ngs').checked=!!you.nudges;readYou();
+}
+
+/* ---------- wiring ---------- */
+function start(d){
+  d=d||{};
+  view=d.view||'inside';speed=d.speed||3;
+  init(d.you,d);writeYou();
+  addEventListener('pointerdown',()=>{hold=true},true);
+  addEventListener('pointerup',()=>setTimeout(()=>{hold=false},60),true);
+  addEventListener('pointercancel',()=>{hold=false},true);
+  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.view;sel=null;renderAll(true)}));
+  document.querySelectorAll('[data-speed]').forEach(b=>b.addEventListener('click',()=>{speed=+b.dataset.speed;renderAll(true)}));
+  $('#playBtn').addEventListener('click',()=>{running=!running;renderAll(true)});
+  $('#skip30').addEventListener('click',()=>{advance(30);renderAll(true)});
+  $('#skipMem').addEventListener('click',()=>{advance(MEMBERS_FROM-t);renderAll(true)});
+  $('#resetBtn').addEventListener('click',()=>{readYou();const keep={kind:you.kind,status:you.status,emo:you.emo,text:you.text,vis:you.vis,socialMode:you.socialMode,showMusic:you.showMusic,nudges:you.nudges};init(keep);writeYou();renderAll(true)});
+  ['acct','stat','cemo','ctext','vis','soc','mus','ngs'].forEach(id=>$('#'+id).addEventListener('input',()=>{
+    readYou();
+    if(you.kind==='guest'&&you.seat&&t>=MEMBERS_FROM&&you.leaveAt===Infinity)you.leaveAt=t+8;
+    renderAll(true);
+  }));
+  $('#map').addEventListener('click',e=>{
+    const s=e.target.closest('[data-seat]'),st=e.target.closest('[data-station]');
+    if(s){sel={type:'seat',id:s.dataset.seat};renderAll(true)}
+    else if(st){sel={type:'station',id:+st.dataset.station};renderAll(true)}
+  });
+  $('#map').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+  $('#side').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b&&!b.disabled){doAct(b);renderAll(true)}});
+  setInterval(()=>{
+    if(running&&t<CLOSE){advance(speed*0.25);for(let i=pending.length-1;i>=0;i--)if(t>=pending[i].at){pending[i].fn();pending.splice(i,1)}}
+    renderAll(false);
+  },250);
+  renderAll(true);
+  window.claude?.hot?.snapshot?.(()=>({view,speed,you:{kind:you.kind,status:you.status,emo:you.emo,text:you.text,vis:you.vis,socialMode:you.socialMode,showMusic:you.showMusic,nudges:you.nudges}}));
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+})();
+</script>
+</body>
+</html>

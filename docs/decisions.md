@@ -94,6 +94,29 @@ Roughly every 30 minutes, the app sends a notification that the customer can ans
 
 **Reasoning:** Staff verification means the seat map only has to be good, not perfect, and a light check avoids phantom occupied seats without tracking customers.
 
+## 2026-12-18 — Employee tags and Discord-style status
+
+**Status:** Decided
+
+- Employees keep an employee tag at all times. The tag shows **On shift** while they are scheduled and **Not working · just visiting** when they are in the cafe off the clock.
+- Every user can set a presence status (Online, Idle, Do not disturb, Invisible) and a custom status with an emoji and a short line of text, like Discord.
+- Presence status, profile visibility (private, visible, open to connect) and music sharing are three separate settings.
+
+- Former employees who still visit can carry a **Visiting legend** tag instead.
+- Social links are optional. Each person chooses to show them on their profile, share them only when they accept a nudge, or not share them at all.
+
+**Reasoning:** Staff who drop by on their days off are still part of the cafe, but customers should be able to tell whether they can ask them for something.
+
+## 2026-12-18 — First test layout: a neighborhood boba shop
+
+**Status:** Decided for the prototype
+
+The first prototype uses the floor plan of a boba shop the owner used to work at and still visits: five round tables along one wall, about 17 chairs, two staff stations behind a counter, a kitchen, storage, a restroom, and an entrance at the bottom left. The plan is in `prototype/index.html`.
+
+Customers in the prototype are sample people. The staff roster uses first names supplied by the project owner, and their profile settings are placeholders, not real preferences. The repository is public, so swap those names for placeholders if the repository stays public. Get the shop owner's permission before using the real shop's name, or before showing the prototype to the shop's customers.
+
+**Reasoning:** A real, familiar layout gives the seating map realistic proportions without needing the future cafe to exist.
+
 ## Open decisions
 
 - What is the plain-text slug or domain name for ∑-thing?
